@@ -216,8 +216,29 @@
       downloadZipBtn.classList.remove("hidden");
       const sizeStr = job.zip_size_bytes ? ` (${formatKB(job.zip_size_bytes)})` : "";
       downloadZipBtn.textContent = `⬇ 下載 ZIP（${job.pdf_count} 份 PDF + 報表）${sizeStr}`;
-      downloadZipBtn.onclick = () => {
-        window.location.href = `/api/jobs/${job.job_id}/download`;
+      downloadZipBtn.onclick = async () => {
+        const url = `/api/jobs/${job.job_id}/download`;
+        const origText = downloadZipBtn.textContent;
+        downloadZipBtn.disabled = true;
+        downloadZipBtn.textContent = "準備下載中...";
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error("下載 ZIP 失敗");
+          const blob = await resp.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = `patents_jp_${job.job_id}.zip`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        } catch (_err) {
+          window.open(url, "_blank", "noopener");
+        } finally {
+          downloadZipBtn.disabled = false;
+          downloadZipBtn.textContent = origText;
+        }
       };
     } else {
       downloadZipBtn.classList.add("hidden");
