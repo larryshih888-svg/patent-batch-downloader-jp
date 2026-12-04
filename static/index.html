@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>專利批次下載 — 自動找日文對應案</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">JP</div>
+        <div>
+          <h1>專利批次下載（自動找日文對應案）</h1>
+          <p class="subtitle">支援 DOCX / XLSX / PDF / 文字解析，自動透過 Google Patents 尋找日文（JP）同族對應案並批次打包 ZIP</p>
+        </div>
+      </div>
+      <a class="badge-link" href="/docs" target="_blank" rel="noopener">API 文件</a>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left Column: Input & Settings -->
+    <section class="panel input-panel">
+      <div class="panel-header">
+        <h2>1. 匯入專利案號</h2>
+        <span id="patentCountBadge" class="count-pill">0 件</span>
+      </div>
+
+      <!-- Dropzone -->
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="上傳專利清單檔案">
+        <input
+          id="fileInput"
+          type="file"
+          multiple
+          accept=".docx,.xlsx,.xlsm,.pdf,.csv,.tsv,.txt"
+          hidden
+        />
+        <div class="dropzone-icon" aria-hidden="true">📄</div>
+        <div class="dropzone-text">
+          <strong>點擊或拖曳檔案至此處解析</strong>
+          <span>支援 .docx、.xlsx、.pdf、.csv、.txt（可多檔同時上傳）</span>
+        </div>
+      </div>
+
+      <div id="uploadLog" class="upload-log hidden"></div>
+
+      <div class="textarea-header">
+        <label for="patentTextarea">專利案號清單（每行一件，或直接貼上含案號的文章／表格）</label>
+        <div class="text-actions">
+          <button type="button" id="sampleBtn" class="btn-ghost">載入範例</button>
+          <button type="button" id="normalizeBtn" class="btn-ghost">整理去重</button>
+          <button type="button" id="clearBtn" class="btn-ghost danger-text">清空</button>
+        </div>
+      </div>
+
+      <textarea
+        id="patentTextarea"
+        rows="8"
+        placeholder="例如：&#10;US10123456B2&#10;EP3456789A1&#10;WO2020123456A1&#10;CN112345678A&#10;特開2020-123456"
+      ></textarea>
+
+      <div class="divider"></div>
+
+      <div class="panel-header">
+        <h2>2. 下載設定</h2>
+      </div>
+
+      <div class="options-grid">
+        <label class="checkbox-row">
+          <input type="checkbox" id="preferGranted" checked />
+          <span>
+            <strong>優先下載核准公告（B2 / B1）</strong>
+            <small>同一家族同時有公開案（A）與核准案（B2/B1）時，優先選擇核准案</small>
+          </span>
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="downloadAllJp" />
+          <span>
+            <strong>下載全部日文同族案</strong>
+            <small>關閉時每件輸入專利僅下載最佳 1 件日文對應案 PDF</small>
+          </span>
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="fallbackOriginal" />
+          <span>
+            <strong>查無日文對應案時改下載原案 PDF</strong>
+            <small>若 Google Patents 家族中無 JP 案件，改為下載輸入案號本身的 PDF</small>
+          </span>
+        </label>
+
+        <div class="concurrency-row">
+          <label for="concurrencyRange">
+            <strong>同時連線數：</strong><span id="concurrencyValue">3</span>
+          </label>
+          <input type="range" id="concurrencyRange" min="1" max="5" value="3" />
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" id="startBtn" class="btn-primary">開始尋找並批次下載</button>
+        <button type="button" id="cancelBtn" class="btn-secondary hidden">取消任務</button>
+      </div>
+
+      <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+    </section>
+
+    <!-- Right Column: Progress & Results -->
+    <section class="panel result-panel">
+      <div class="panel-header">
+        <h2>3. 處理進度與下載結果</h2>
+        <button type="button" id="downloadZipBtn" class="btn-success hidden">
+          ⬇ 下載全部 ZIP（含報表）
+        </button>
+      </div>
+
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">🔎</div>
+        <p>請在左側上傳檔案或輸入專利案號，點擊「開始尋找並批次下載」。</p>
+        <p class="empty-hint">系統會自動查詢 Google Patents 專利家族、尋找日文（JP）對應案並打包為 ZIP（含 <code>summary.csv</code> 對照表）。</p>
+      </div>
+
+      <div id="jobArea" class="hidden">
+        <div class="progress-wrapper">
+          <div class="progress-meta">
+            <span id="jobStatusLabel" class="status-label">準備中...</span>
+            <span id="progressText">0 / 0</span>
+          </div>
+          <div class="progress-bar">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">總件數</span>
+            <strong id="statTotal">0</strong>
+          </div>
+          <div class="stat-card stat-ok">
+            <span class="stat-label">成功下載</span>
+            <strong id="statSucceeded">0</strong>
+          </div>
+          <div class="stat-card stat-warn">
+            <span class="stat-label">無日文對應案</span>
+            <strong id="statNotFound">0</strong>
+          </div>
+          <div class="stat-card stat-err">
+            <span class="stat-label">失敗 / 無 PDF</span>
+            <strong id="statFailed">0</strong>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="result-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>輸入案號</th>
+                <th>日文對應案</th>
+                <th>專利名稱 / 備註</th>
+                <th>狀態</th>
+                <th>PDF</th>
+              </tr>
+            </thead>
+            <tbody id="resultTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      資料來源：Google Patents（僅供專利檢索與研究用途，請遵守合理請求頻率）。
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

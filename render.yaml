@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: patent-batch-downloader-jp
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: MAX_PATENTS_PER_JOB
+        value: "100"
+      - key: DEFAULT_CONCURRENCY
+        value: "3"
